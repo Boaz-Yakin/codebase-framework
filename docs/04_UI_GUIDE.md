@@ -4,9 +4,11 @@
 
 > [!IMPORTANT]
 > **기본 디자인 시스템: Amazon 웹사이트 디자인 언어 (Amazon-inspired)**
-> 이 프레임워크로 시작하는 프로젝트는 별도 결정이 없는 한 **Amazon.com 웹사이트의 디자인 언어**를 기본 디자인 시스템으로 적용한다. (결정 근거: [ADR-006](02_ADR.md#adr-006-기본-디자인-시스템-amazon-inspired))
+> 이 프레임워크로 시작하는 프로젝트는 별도 결정이 없는 한 **Amazon.com 웹사이트의 디자인 언어**를 기본 디자인 시스템으로 적용한다. (결정 근거: [ADR-006](02_ADR.md#adr-006-기본-디자인-시스템-amazon-inspired-및-도메인-프리셋))
 > - AI 에이전트는 UI 작성 시 아래 토큰·컴포넌트 규칙을 **임의 변경하지 않는다**.
-> - 프로젝트가 다른 디자인 시스템을 채택하면 ADR-006을 `Superseded`로 변경하고 이 문서를 교체한다.
+> - 비커머스 프로젝트라면 `docs/ui-presets/`의 대안 프리셋(`b2b-saas.md`, `minimal.md`)을 선택할 수 있다:
+>   `node scripts/init-project.mjs --name "내프로젝트" --author "작성자" --ui-preset b2b-saas`
+> - 다른 디자인 시스템을 채택할 경우 ADR-006을 `Superseded`로 변경하고 이 문서를 교체한다.
 
 > [!CAUTION]
 > **상표/저작권 주의**: 적용 대상은 *디자인 언어*(색상 체계, 레이아웃, 컴포넌트 형태, 인터랙션 패턴)에 한정한다.

@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 3. 요청 파싱 & 검증
-    const body = await request.json()
+    const body: unknown = await request.json()
     const parsed = RequestSchema.safeParse(body)
     if (!parsed.success) {
       return NextResponse.json(
@@ -53,15 +53,45 @@ export async function POST(request: NextRequest) {
 }
 ```
 
-## GET 요청 (쿼리 파라미터 처리)
+## GET 요청 (안전한 쿼리 파라미터 검증)
+
+`parseInt()`를 직접 쓰면 `?page=abc`(`NaN`)나 `?page=-5`(음수) 입력 시 DB `.range()` 쿼리가 깨진다. 쿼리 파라미터도 반드시 Zod 스키마로 강제 변환·범위 제한한다.
 
 ```typescript
+const PaginationQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+})
+
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url)
-  const page = parseInt(searchParams.get('page') ?? '1')
-  const limit = Math.min(parseInt(searchParams.get('limit') ?? '20'), 100)
-  
-  // ...
+  try {
+    const supabase = await createClient()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const { searchParams } = new URL(request.url)
+    const parsed = PaginationQuerySchema.safeParse({
+      page: searchParams.get('page') ?? undefined,
+      limit: searchParams.get('limit') ?? undefined,
+    })
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Invalid query parameters', details: parsed.error.flatten() },
+        { status: 400 }
+      )
+    }
+
+    const result = await {ServiceName}Service.findMany(user.id, parsed.data)
+    if (!result.success) {
+      return handleApiError(result.error)
+    }
+
+    return NextResponse.json(result.data)
+  } catch (error) {
+    return handleApiError(error)
+  }
 }
 ```
 
@@ -81,5 +111,5 @@ export async function GET(
 ## 주의사항 (Next.js 15)
 
 > [!WARNING]
-> Next.js 15에서 `params`와 `searchParams`는 **async**로 변경되었다.
-> `const { id } = await params` 형태로 사용해야 한다.
+> Next.js 15에서 `params`, `searchParams`, `cookies()`, `headers()`는 모두 **async**이다.
+> 반드시 `await`로 언래핑해야 한다.

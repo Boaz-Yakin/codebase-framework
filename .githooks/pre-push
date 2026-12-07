@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# .githooks/pre-push
+# Runs architecture validation and AI rule sync checks before pushing.
+# Enable via: git config core.hooksPath .githooks
+
+set -euo pipefail
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "[WARN] Node.js not found — skipping pre-push checks." >&2
+  exit 0
+fi
+
+echo "[pre-push] Checking AI rule files sync..."
+node scripts/sync-agent-rules.mjs --check
+
+echo "[pre-push] Running architecture validation..."
+node scripts/validate-arch.mjs

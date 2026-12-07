@@ -1,11 +1,11 @@
 # PRD-001: {프로젝트명}
 <!-- Product Requirements Document: "무엇을, 왜 만드는가?" -->
-<!-- 작성일: YYYY-MM-DD | 작성자: {이름} | 상태: Draft / Approved / Superseded -->
+<!-- 작성일: {YYYY-MM-DD} | 작성자: {이름} | 상태: Draft / Approved / Superseded -->
 
 **상태**: Draft  
 **작성일**: {YYYY-MM-DD}  
 **작성자**: {이름}  
-**관련 ADR**: [ADR-001](02_ADR.md#adr-001), [ADR-002](02_ADR.md#adr-002)
+**관련 ADR**: [docs/02_ADR.md](02_ADR.md) (ADR-001, ADR-002)
 
 ---
 
@@ -43,7 +43,7 @@
 
 ## 4. Out of Scope — MVP 제외 사항 (오버엔지니어링 방지)
 
-<!-- 이 항목들은 현재 MVP에서 절대 구현하지 않는다. AI 에이전트는 이 항목을 요청받더라도 PRD을 근거로 거절한다 -->
+<!-- 이 항목들은 현재 MVP에서 절대 구현하지 않는다. AI 에이전트는 이 항목을 요청받더라도 PRD를 근거로 거절한다 -->
 
 - {예: 다국어(i18n) 지원}
 - {예: 모바일 앱 (웹 반응형으로 대체)}
@@ -78,11 +78,11 @@
 
 ## 7. Design Direction (디자인 방향)
 
-<!-- UI/UX 전반의 방향성. 상세 가이드는 docs/04_UI_GUIDE.md 참고 -->
+<!-- UI/UX 전반의 방향성. 상세 가이드는 docs/04_UI_GUIDE.md 및 docs/ui-presets/ 참고 -->
 
 - **톤 & 매너**: {예: 전문적이고 실용적. 과도한 장식 요소 배제}
-- **컬러 모드**: 라이트 모드 기본 (Amazon 디자인 언어 기준)
-- **기본 디자인 시스템**: Amazon 웹사이트 디자인 언어 (Amazon-inspired, [ADR-006](02_ADR.md#adr-006-기본-디자인-시스템-amazon-inspired))
+- **컬러 모드**: 라이트 모드 기본
+- **디자인 프리셋**: `amazon-commerce` (기본, [ADR-006](02_ADR.md#adr-006-기본-디자인-시스템-amazon-inspired)) — 대안: `docs/ui-presets/b2b-saas.md`, `docs/ui-presets/minimal.md`
 - **핵심 원칙**: {예: 정보 밀도 우선. 한 화면에서 최대한 많은 정보를 명확하게}
 
 ---

@@ -18,12 +18,29 @@ jobs:
         with:
           node-version: 20
 
+      - name: Run Framework Self-Tests
+        if: hashFiles('tests/framework.test.mjs') != ''
+        run: node --test tests/framework.test.mjs
+
+      - name: Verify AI Rule Files Sync (AGENTS.md -> CLAUDE.md, GEMINI.md)
+        run: node scripts/sync-agent-rules.mjs --check
+
       - name: Verify Architecture Rules
-        run: |
-          chmod +x scripts/validate-arch.sh
-          bash scripts/validate-arch.sh
+        run: node scripts/validate-arch.mjs
 
       - name: Verify Documentation Consistency
+        run: node scripts/sync-docs.mjs
+
+      - name: Run Project Checks (when package.json exists)
+        if: hashFiles('package.json') != ''
         run: |
-          chmod +x scripts/sync-docs.sh
-          bash scripts/sync-docs.sh
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          if node -e "const p=require('./package.json'); process.exit(p.scripts?.['type-check'] ? 0 : 1)"; then
+            npm run type-check
+          fi
+          if node -e "const p=require('./package.json'); process.exit(p.scripts?.lint ? 0 : 1)"; then
+            npm run lint
+          fi
+          if node -e "const p=require('./package.json'); process.exit(p.scripts?.test ? 0 : 1)"; then
+            npm test
+          fi

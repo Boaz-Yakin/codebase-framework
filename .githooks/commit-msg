@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# .githooks/commit-msg
+# Enforces Conventional Commits format (e.g., "feat: add login", "fix(api): handle 404")
+# Enable via: git config core.hooksPath .githooks
+
+set -euo pipefail
+
+COMMIT_MSG_FILE="$1"
+FIRST_LINE=$(head -n 1 "$COMMIT_MSG_FILE")
+
+# Allow merge/revert auto-generated commit messages
+if echo "$FIRST_LINE" | grep -qE "^(Merge |Revert )"; then
+  exit 0
+fi
+
+PATTERN="^(feat|fix|docs|refactor|test|chore|style|perf|ci|build|revert)(\([a-zA-Z0-9._/-]+\))?!?: .+"
+
+if ! echo "$FIRST_LINE" | grep -qE "$PATTERN"; then
+  echo "[ERROR] Invalid commit message format: '$FIRST_LINE'" >&2
+  echo "Expected Conventional Commits: <type>[optional scope]: <description>" >&2
+  echo "Allowed types: feat, fix, docs, refactor, test, chore, style, perf, ci, build, revert" >&2
+  exit 1
+fi

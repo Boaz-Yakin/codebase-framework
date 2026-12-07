@@ -1,0 +1,11 @@
+# Default text files use LF across Windows/macOS/Linux
+* text=auto eol=lf
+
+# Windows scripts require CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Shell scripts and hooks must always be LF
+*.sh text eol=lf
+.githooks/* text eol=lf

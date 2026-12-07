@@ -34,13 +34,18 @@ CREATE POLICY "Users can insert own items"
 ON items FOR INSERT
 WITH CHECK (auth.uid() = user_id);
 
--- UPDATE 정책
+-- UPDATE 정책 (USING: 수정 대상 확인, WITH CHECK: 수정 후 user_id 탈취 방지)
 CREATE POLICY "Users can update own items"
 ON items FOR UPDATE
-USING (auth.uid() = user_id);
+USING (auth.uid() = user_id)
+WITH CHECK (auth.uid() = user_id);
 
 -- DELETE 정책
 CREATE POLICY "Users can delete own items"
 ON items FOR DELETE
 USING (auth.uid() = user_id);
 ```
+
+### 4. RLS 차단 시 `.single()` vs `.maybeSingle()` 주의
+- RLS에 의해 접근이 차단되거나 레코드가 0건일 때 `.single()`을 사용하면 Supabase가 `PGRST116` 에러를 반환합니다.
+- 조회/수정 대상 부재를 404(`NotFoundError`)로 정상 처리하려면 `.maybeSingle()`을 사용하세요. (상세: `patterns/service-layer.md`)

@@ -10,9 +10,12 @@
 .knowledge/
 ├── README.md               # 이 파일 (인덱스)
 ├── patterns/               # 추천 아키텍처 및 구현 패턴
-│   ├── api-route.md        # API 라우트 표준 작성 패턴
-│   ├── error-handling.md   # 통합 에러 처리 및 Result 타입 패턴
-│   └── service-layer.md    # DB/외부 API 접근 서비스 레이어 패턴
+│   ├── api-route.md        # API 라우트 표준 작성 패턴 (Zod 쿼리/바디 검증 포함)
+│   ├── error-handling.md   # 통합 에러 처리, 5xx 마스킹 및 Result 타입 패턴
+│   ├── service-layer.md    # DB/외부 API 접근 서비스 레이어 패턴
+│   ├── server-actions.md   # Server Actions 인증·검증·직렬화 패턴
+│   ├── env-validation.md   # Zod 기반 서버/클라이언트 환경 변수 부트타임 검증
+│   └── testing.md          # Vitest 유닛 테스트 & Playwright E2E 작성 기준
 └── gotchas/                # 알려진 함정, 버그 및 주의사항
     ├── hydration-mismatch.md      # SSR / 클라이언트 하이드레이션 불일치 방지
     ├── supabase-rls-security.md   # Supabase RLS 정책 및 보안 키 분리 주의점

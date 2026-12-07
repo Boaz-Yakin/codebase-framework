@@ -1,70 +1,52 @@
 {
   // ============================================================
-  // hfw.jsonc — Harness Framework Workflow 설정
+  // hfw.jsonc — Harness Framework Workflow 설정 (선택 사항)
   // ============================================================
-  // 목적: Claude Code의 /autopilot 슬래시 커맨드와 연동하여
-  //       기획 → 설계 → 구현 → QA 전체 사이클을 자동화한다.
+  // 전제 조건: Claude Code + oh-my-claudecode 플러그인 설치 시 동작
+  //           (미설치 환경에서는 일반 CLAUDE.md/AGENTS.md 워크플로우로 사용)
+  // 참고: https://github.com/Yeachan-Heo/oh-my-claudecode
   //
   // 사용법:
   //   /autopilot --workflow full-cycle "기능 설명"
   //   /autopilot --workflow fast-build "TRD 작성 후 바로 구현할 내용"
   //   /autopilot --workflow review-refactor "리뷰/리팩토링할 내용"
-  //
-  // 참고: https://github.com/Yeachan-Heo/oh-my-claudecode
   // ============================================================
 
   "autopilot": {
-    // ──────────────────────────────────────────────
-    // 워크플로우 정의 (Named Autopilot Stage Profiles)
-    // ──────────────────────────────────────────────
     "workflows": {
-
       // 전체 개발 사이클: 기획 → 아키텍처 → 구현 → QA
-      // 언제: 새로운 기능을 처음부터 설계하고 구현할 때
       "full-cycle": {
         "version": 1,
         "stages": ["ralplan", "execution", "qa"]
       },
 
-      // 빠른 기능 구현: 계획 → 구현
-      // 언제: TRD가 이미 작성되어 있고, 바로 구현만 필요할 때
+      // 빠른 기능 구현: 계획 → 구현 (TRD가 이미 작성된 경우)
       "fast-build": {
         "version": 1,
         "stages": ["ralplan", "execution"]
       },
 
       // 리뷰 & 리팩토링: 계획 → 구현 → 재검토 → QA
-      // 언제: 기존 코드를 리팩토링하거나 코드 품질을 개선할 때
       "review-refactor": {
         "version": 1,
         "stages": ["ralplan", "execution", "ralph", "qa"]
       }
     },
 
-    // ──────────────────────────────────────────────
-    // 실행 전략: team 모드로 실행 (병렬 처리)
-    // ──────────────────────────────────────────────
     "execution": "team",
 
     "team": {
-      // 기본 에이전트 타입 설정
-      // 옵션: "claude", "codex", "gemini", "antigravity", "cursor", "grok"
       "agentTypes": ["claude"],
 
-      // 역할별 에이전트 라우팅
-      // 특정 역할에 더 적합한 모델을 지정할 수 있다
       "roleRouting": {
-        // 아키텍처 & 코드 리뷰
         "architect": {
           "model": "claude",
-          "instruction": "CLAUDE.md 및 docs/02_ADR.md를 먼저 읽어라. CRITICAL 규칙 준수 여부 반드시 검증. TRD에 설계 없이 구현 시작 금지."
+          "instruction": "AGENTS.md(또는 CLAUDE.md) 및 docs/02_ADR.md를 먼저 읽어라. CRITICAL 규칙 준수 여부 반드시 검증. TRD에 설계 없이 구현 시작 금지."
         },
-        // QA & 테스트
         "qa": {
           "model": "claude",
-          "instruction": "TRD의 Implementation Checklist와 Error Handling 표를 기준으로 검증하라. 보안 체크리스트(비밀번호 로깅, HTTPS 등) 누락 없이 확인. validate-arch 스크립트 실행 필수."
+          "instruction": "TRD의 Implementation Checklist와 Error Handling 표를 기준으로 검증하라. 보안 체크리스트(비밀번호 로깅, 5xx 에러 마스킹, RLS 등) 누락 없이 확인. validate-arch 및 sync-docs 스크립트 실행 필수."
         },
-        // 코드 작성 실행자
         "executor": {
           "model": "claude",
           "instruction": "TRD 설계를 정확히 따라 구현하라. Out of Scope 기능 임의 추가 금지. services/ 레이어를 통해서만 DB 접근하라."
@@ -73,37 +55,29 @@
     }
   },
 
-  // ──────────────────────────────────────────────
-  // 팀 협업 설정
-  // ──────────────────────────────────────────────
   "team": {
-    // 팀 작업 시 기본 에이전트 수
     "defaultWorkerCount": 1
   },
 
-  // ──────────────────────────────────────────────
-  // 프로젝트 컨텍스트 설정
-  // AI 에이전트가 작업 전 반드시 로드해야 할 파일 목록
-  // ──────────────────────────────────────────────
   "project": {
     // 우선순위 순으로 먼저 읽을 컨텍스트 파일
     "contextFiles": [
-      "CLAUDE.md",           // #1: CRITICAL 원칙 & 아키텍처 규칙
+      "AGENTS.md",           // #1: CRITICAL 원칙 & 아키텍처 규칙 (SSOT)
       "docs/01_PRD.md",      // #2: MVP 스코프 확인 (Out of Scope 방지)
       "docs/02_ADR.md",      // #3: 기술 스택 & 아키텍처 결정
       "docs/03_TRD.md",      // #4: 기능별 세부 설계 확인
       "docs/04_UI_GUIDE.md", // #5: UI 컴포넌트 디자인 토큰 및 가이드
-      ".knowledge/README.md" // #6: 패턴 및 Gotchas 지식 베이스
+      ".knowledge/README.md",// #6: 패턴 및 Gotchas 지식 베이스
+      "task.md"              // #7: 현재 작업 진행 상태 추적
     ],
 
-    // QA 단계에서 자동 실행할 검증 커맨드 (순서 중요)
+    // QA 단계에서 자동 실행할 검증 커맨드 (크로스 플랫폼 Node.js)
     "qaCommands": [
-      "npm run type-check",                        // TypeScript 타입 오류 먼저
-      "npm run lint",                              // ESLint 규칙
-      "npm run test",                              // 유닛 테스트
-      "bash scripts/validate-arch.sh"             // 아키텍처 규칙 준수 검사
-      // Windows 환경에서는 아래 명령어 사용:
-      // "powershell -ExecutionPolicy Bypass -File scripts/validate-arch.ps1"
+      "npm run type-check",
+      "npm run lint",
+      "npm run test",
+      "node scripts/validate-arch.mjs",
+      "node scripts/sync-docs.mjs"
     ]
   }
 }

@@ -1,3 +1,5 @@
+<!-- AUTO-GENERATED FROM AGENTS.md — DO NOT EDIT DIRECTLY. Run: node scripts/sync-agent-rules.mjs -->
+
 # 프로젝트: {프로젝트명}
 
 > [!IMPORTANT]
@@ -10,6 +12,8 @@
 >
 > 작업 시작 전 `.knowledge/` 폴더에서 관련 패턴과 주의사항(gotchas)을 찾아 읽어라.
 > 작업 완료 후 `task.md`를 업데이트하고, 설계 변경이 있을 경우 관련 문서(PRD/ADR/TRD)를 반드시 반영하라.
+>
+> **규칙 파일 동기화 (SSOT)**: 이 파일(`AGENTS.md`)이 AI 규칙의 단일 원본이다. 규칙을 수정한 뒤에는 반드시 `node scripts/sync-agent-rules.mjs`를 실행해 `CLAUDE.md`와 `GEMINI.md`를 동기화하라.
 
 ---
 
@@ -60,7 +64,7 @@ src/
 2. **ADR 확인**: 선택한 기술 스택 및 아키텍처 제약을 확인한다.
 3. **TRD 작성**: 새 기능은 TRD에 설계를 먼저 명시한 후 구현한다.
 4. **코드 구현**: TRD의 API 시그니처와 에러 처리 정책을 준수한다.
-5. **QA 자가 검토**: 검증 스크립트 실행 (`scripts/validate-arch.ps1` 또는 `scripts/validate-arch.sh`). ADR/TRD과 구현 간 불일치가 있으면 반드시 수정 후 진행한다.
+5. **QA 자가 검토**: 검증 스크립트 실행 (`node scripts/validate-arch.mjs`, `node scripts/sync-docs.mjs`). ADR/TRD과 구현 간 불일치가 있으면 반드시 수정 후 진행한다.
 6. **문서 업데이트**: 설계 변경 시 해당 문서(PRD/ADR/TRD) 및 `task.md`를 업데이트한다.
 
 ---
@@ -75,13 +79,14 @@ npm run test         # 유닛 테스트 (Vitest)
 npm run test:e2e     # E2E 테스트 (Playwright)
 npm run type-check   # TypeScript 타입 검사
 
-# 문서 & 아키텍처 검증 (Windows PowerShell)
-powershell -ExecutionPolicy Bypass -File scripts/validate-arch.ps1
-powershell -ExecutionPolicy Bypass -File scripts/sync-docs.ps1
+# 문서 & 아키텍처 검증 (크로스 플랫폼 Node.js — 권장)
+node scripts/validate-arch.mjs       # 아키텍처 규칙 준수 검사
+node scripts/sync-docs.mjs           # 문서 일관성 검사 (--strict 옵션 지원)
+node scripts/sync-agent-rules.mjs    # AGENTS.md -> CLAUDE.md / GEMINI.md 동기화
 
-# 문서 & 아키텍처 검증 (Linux / macOS / Git Bash)
-bash scripts/validate-arch.sh   # 아키텍처 규칙 준수 검사
-bash scripts/sync-docs.sh       # 문서 간 일관성 확인
+# 셸 래퍼 (선택)
+powershell -ExecutionPolicy Bypass -File scripts/validate-arch.ps1
+bash scripts/validate-arch.sh
 ```
 
 ---
