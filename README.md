@@ -25,6 +25,11 @@ AI 에이전트(Antigravity, Gemini, Claude Code, Cursor 등)가 프로젝트를
 │   ├── 04_UI_GUIDE.md       # 활성 UI/UX 디자인 가이드 (기본값: amazon-commerce)
 │   └── ui-presets/          # 도메인별 UI 프리셋 (amazon-commerce, b2b-saas, minimal)
 ├── .claude/
+│   ├── settings.json        # 크로스 플랫폼 Stop 검증 훅 & PreToolUse 위험 명령 차단 훅
+│   ├── loop.md              # Claude Code `/loop` (및 Antigravity `/schedule`·`/goal`) 기본 체크리스트
+│   ├── commands/
+│   │   ├── harness.md       # `/harness` Phase/Step 설계 및 생성 슬래시 커맨드
+│   │   └── review.md        # `/review` 변경분 기반 아키텍처·보안 리뷰 커맨드
 │   └── hfw.jsonc            # 선택: oh-my-claudecode /autopilot 워크플로우 설정
 ├── .knowledge/
 │   ├── README.md            # 지식 인덱스
@@ -32,9 +37,12 @@ AI 에이전트(Antigravity, Gemini, Claude Code, Cursor 등)가 프로젝트를
 │   └── gotchas/             # 실전 함정 & 주의사항 (Hydration, RLS, Server-Client 경계)
 ├── scripts/
 │   ├── init-project.mjs     # 크로스 플랫폼 프로젝트 초기화 & UI 프리셋 적용
+│   ├── execute.mjs          # Phase/Step 자율 실행 루프 (독립 세션, 3회 자가교정, 외부 검증 게이트)
 │   ├── validate-arch.mjs    # 아키텍처 규칙 위반 자동 검사 (Node.js)
 │   ├── sync-docs.mjs        # 문서 일관성 검사 (--strict 옵션 지원)
 │   ├── sync-agent-rules.mjs # AGENTS.md -> CLAUDE.md / GEMINI.md 동기화
+│   ├── hook-stop.mjs        # Claude Code Stop 검증 훅 (무한루프 방지 내장)
+│   ├── hook-guard.mjs       # Claude Code PreToolUse 위험 명령 차단 훅 (exit 2)
 │   └── *.ps1 / *.sh         # 기존 셸 명령어 호환용 래퍼 스크립트
 ├── tests/
 │   └── framework.test.mjs   # 검증/동기화/초기화 스크립트 회귀 테스트 (node:test)
@@ -77,9 +85,27 @@ AI 에이전트(Antigravity, Gemini, Claude Code, Cursor 등)가 프로젝트를
   node scripts/sync-agent-rules.mjs
   ```
 
-### 3. `.claude/hfw.jsonc` 참고 (선택 사항)
-- `.claude/hfw.jsonc`는 Claude Code용 [oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) 플러그인의 `/autopilot` 워크플로우 설정입니다.
-- 해당 플러그인이 없는 환경(Antigravity, Cursor, 기본 Claude Code 등)에서는 `AGENTS.md` / `CLAUDE.md` / `GEMINI.md`만으로도 모든 워크플로우가 정상 동작합니다.
+### 3. Harness 자율 실행 루프 (`execute.mjs` & 훅 & `/loop`)
+
+이 프레임워크는 **3가지 레벨의 자동 검증 루프**를 제공합니다:
+
+1. **Phase/Step 자율 실행 루프 (`scripts/execute.mjs` + `.claude/commands/harness.md`)**
+   - `/harness` 커맨드로 `phases/{phase}/index.json`과 독립된 `step0.md`, `step1.md`… 파일을 설계합니다.
+   - `execute.mjs`가 매 스텝마다 **새 독립 에이전트 세션**을 실행(`stdin` 프롬프트 파이핑으로 Windows 8KB 제한 회피)하고, 에이전트가 `completed`를 선언하더라도 **오케스트레이터가 `validate-arch.mjs` 및 검증 커맨드를 독립 재실행**해 통과 시에만 커밋합니다.
+   - 실패 시 워킹트리 상태(`git status`/`git diff --stat`)와 실제 에러 로그를 피드백하며 최대 3회 자가 교정합니다. (최종 실패 시 깨진 코드는 `feat` 커밋하지 않고 워킹트리에 보존)
+   ```bash
+   node scripts/execute.mjs 0-mvp --dry-run            # 실행 계획/프롬프트 미리보기
+   node scripts/execute.mjs 0-mvp                      # 순차 실행 (기본: claude CLI)
+   node scripts/execute.mjs 0-mvp --agent gemini       # gemini / codex CLI 선택 가능
+   node scripts/execute.mjs 0-mvp --step 1 --push      # 특정 스텝 실행 또는 완료 후 푸시
+   ```
+2. **세션 안전·검증 훅 (`.claude/settings.json`)**
+   - `PreToolUse (Bash)` → `scripts/hook-guard.mjs`: `rm -rf`/`-fr`, `git push --force`/`-f`, `git reset --hard`, `DROP TABLE` 등 위험 명령을 `exit 2`로 즉시 차단.
+   - `Stop` → `scripts/hook-stop.mjs`: 세션 종료 전 `validate-arch.mjs` + `package.json` 검증을 자동 실행 (`stop_hook_active` 무한루프 방지 및 `HARNESS_EXECUTOR=1` 중복 실행 방지 내장).
+3. **세션 주기 검증 루프 (`.claude/loop.md`)**
+   - Claude Code에서는 `/loop` 또는 `/loop 5m` 실행 시 `.claude/loop.md`를 자동 로드해 주기적 검증을 수행합니다.
+   - Antigravity에서는 `/schedule` 또는 `/goal` 명령으로 동일한 체크리스트를 자율 반복할 수 있습니다.
+   - *(선택)* `.claude/hfw.jsonc`는 Claude Code용 [oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) 플러그인의 `/autopilot` 워크플로우 설정입니다.
 
 ---
 

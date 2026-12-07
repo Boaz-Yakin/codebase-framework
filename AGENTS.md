@@ -81,6 +81,7 @@ npm run type-check   # TypeScript 타입 검사
 node scripts/validate-arch.mjs       # 아키텍처 규칙 준수 검사
 node scripts/sync-docs.mjs           # 문서 일관성 검사 (--strict 옵션 지원)
 node scripts/sync-agent-rules.mjs    # AGENTS.md -> CLAUDE.md / GEMINI.md 동기화
+node scripts/execute.mjs <phase-dir> # Phase/Step 자율 실행 루프 (--dry-run, --push 지원)
 
 # 셸 래퍼 (선택)
 powershell -ExecutionPolicy Bypass -File scripts/validate-arch.ps1

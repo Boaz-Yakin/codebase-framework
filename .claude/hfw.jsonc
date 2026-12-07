@@ -14,10 +14,10 @@
 
   "autopilot": {
     "workflows": {
-      // 전체 개발 사이클: 기획 → 아키텍처 → 구현 → QA
+      // 전체 개발 사이클: 기획 → 아키텍처 → 구현 → 자가교정 → QA
       "full-cycle": {
         "version": 1,
-        "stages": ["ralplan", "execution", "qa"]
+        "stages": ["ralplan", "execution", "ralph", "qa"]
       },
 
       // 빠른 기능 구현: 계획 → 구현 (TRD가 이미 작성된 경우)

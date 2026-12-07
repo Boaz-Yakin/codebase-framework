@@ -14,6 +14,9 @@ import { validateArchitecture } from '../scripts/validate-arch.mjs'
 import { syncDocs } from '../scripts/sync-docs.mjs'
 import { syncAgentRules, checkAgentRulesSync } from '../scripts/sync-agent-rules.mjs'
 import { initProject } from '../scripts/init-project.mjs'
+import { checkDangerousCommand, extractCommandFromInput } from '../scripts/hook-guard.mjs'
+import { runStopHook } from '../scripts/hook-stop.mjs'
+import { StepExecutor } from '../scripts/execute.mjs'
 
 const tempDirs = []
 
@@ -279,5 +282,256 @@ describe('init-project.mjs', () => {
     // Non-empty existing dir should NOT get .gitkeep; new empty dirs SHOULD get .gitkeep
     assert.equal(fs.existsSync(path.join(dir, 'src/app/.gitkeep')), false)
     assert.equal(fs.existsSync(path.join(dir, 'src/services/.gitkeep')), true)
+  })
+})
+
+describe('hook-guard.mjs', () => {
+  it('blocks destructive shell, git, and SQL variants (case-insensitive)', () => {
+    const dangerous = [
+      'rm -rf ./src',
+      'rm -fr build',
+      'rm -r -f dist',
+      'git push --force origin main',
+      'git push -f origin main',
+      'git reset --hard HEAD~1',
+      'git clean -fdx',
+      'psql -c "drop table users;"',
+      'TRUNCATE TABLE audit_logs;',
+    ]
+    for (const cmd of dangerous) {
+      assert.equal(checkDangerousCommand(cmd).blocked, true, `Expected blocked: ${cmd}`)
+    }
+  })
+
+  it('allows safe development commands and extracts JSON stdin payloads', () => {
+    const safe = [
+      'npm run test',
+      'git status --short',
+      'git push origin feat-auth',
+      'git push --force-with-lease origin feat-auth',
+      'rm temp.log',
+    ]
+    for (const cmd of safe) {
+      assert.equal(checkDangerousCommand(cmd).blocked, false, `Expected allowed: ${cmd}`)
+    }
+    const extracted = extractCommandFromInput(JSON.stringify({ tool_input: { command: 'rm -rf /tmp/x' } }))
+    assert.equal(extracted, 'rm -rf /tmp/x')
+  })
+})
+
+describe('hook-stop.mjs', () => {
+  it('skips cleanly when stop_hook_active is true or HARNESS_EXECUTOR=1', () => {
+    const dir = makeTempWorkspace({
+      'src/lib/bad.ts': 'export const x: any = 1\n',
+    })
+
+    const r1 = runStopHook(dir, { payload: { stop_hook_active: true }, env: {} })
+    assert.equal(r1.ok, true)
+    assert.equal(r1.skipped, 'stop_hook_active')
+
+    const r2 = runStopHook(dir, { payload: {}, env: { HARNESS_EXECUTOR: '1' } })
+    assert.equal(r2.ok, true)
+    assert.equal(r2.skipped, 'harness_executor')
+  })
+
+  it('fails on architecture violations and runs conditional package.json scripts when installed', () => {
+    const dir = makeTempWorkspace({
+      'src/lib/bad.ts': 'export const x: any = 1\n',
+      'package.json': JSON.stringify({ scripts: { test: 'vitest' } }),
+      'node_modules/.keep': '',
+    })
+
+    const res = runStopHook(dir, {
+      payload: {},
+      env: {},
+      runScript: (name) => ({ ok: false, output: `${name} failed` }),
+    })
+    assert.equal(res.ok, false)
+    assert.equal(res.failures.length, 2)
+    assert.match(res.failures[0], /RULE 3/)
+    assert.match(res.failures[1], /npm run test failed/)
+  })
+})
+
+describe('execute.mjs (StepExecutor)', () => {
+  function createGitMock() {
+    const calls = []
+    const runGit = (args) => {
+      calls.push(args.join(' '))
+      if (args[0] === 'rev-parse' && args[1] === '--abbrev-ref') return { status: 0, stdout: 'feat-0-mvp\n', stderr: '' }
+      if (args[0] === 'diff' && args[1] === '--cached') return { status: 1, stdout: '', stderr: '' }
+      return { status: 0, stdout: '', stderr: '' }
+    }
+    return { calls, runGit }
+  }
+
+  it('rejects false LLM completion via independent validate-arch gate, retries with error feedback, then succeeds', () => {
+    const dir = makeTempWorkspace({
+      'AGENTS.md': '# Rules\n',
+      'phases/index.json': JSON.stringify({ phases: [{ dir: '0-mvp', status: 'pending' }] }),
+      'phases/0-mvp/index.json': JSON.stringify({
+        project: 'Demo',
+        phase: '0-mvp',
+        steps: [{ step: 0, name: 'core-types', status: 'pending' }],
+      }),
+      'phases/0-mvp/step0.md': '# Step 0\nCreate types.\n',
+    })
+
+    const { calls, runGit } = createGitMock()
+    const seenPrompts = []
+
+    const executor = new StepExecutor('0-mvp', {
+      rootDir: dir,
+      runGit,
+      logger: () => {},
+      invokeAgent: ({ prompt, attempt }) => {
+        seenPrompts.push(prompt)
+        const srcFile = path.join(dir, 'src/types/core.ts')
+        fs.mkdirSync(path.dirname(srcFile), { recursive: true })
+        if (attempt === 1) {
+          // Violates RULE 3 ('any') even though agent marks completed!
+          fs.writeFileSync(srcFile, 'export type Bad = any\nexport const v: any = 1\n', 'utf8')
+        } else {
+          fs.writeFileSync(srcFile, 'export type Good = { id: string }\n', 'utf8')
+        }
+        const idxPath = path.join(dir, 'phases/0-mvp/index.json')
+        const idx = JSON.parse(fs.readFileSync(idxPath, 'utf8'))
+        idx.steps[0].status = 'completed'
+        idx.steps[0].summary = 'Added core types'
+        fs.writeFileSync(idxPath, JSON.stringify(idx, null, 2), 'utf8')
+        return { exitCode: 0, stdout: 'ok', stderr: '' }
+      },
+    })
+
+    const res = executor.run()
+    assert.equal(res.exitCode, 0)
+    assert.equal(seenPrompts.length, 2)
+    assert.match(seenPrompts[1], /Independent verification gate failed/)
+    assert.match(seenPrompts[1], /RULE 3/)
+    assert.ok(calls.some((c) => c.startsWith('commit -m feat(0-mvp): step 0')))
+    assert.ok(calls.some((c) => c.startsWith('commit -m chore(0-mvp): step 0 metadata')))
+
+    const top = JSON.parse(fs.readFileSync(path.join(dir, 'phases/index.json'), 'utf8'))
+    assert.equal(top.phases[0].status, 'completed')
+  })
+
+  it('recovers automatically when agent writes corrupted JSON to index.json', () => {
+    const dir = makeTempWorkspace({
+      'AGENTS.md': '# Rules\n',
+      'phases/0-mvp/index.json': JSON.stringify({
+        project: 'Demo',
+        phase: '0-mvp',
+        steps: [{ step: 1, name: 'init', status: 'pending' }],
+      }),
+      'phases/0-mvp/step1.md': '# Step 1\n',
+    })
+
+    const { runGit } = createGitMock()
+    const executor = new StepExecutor('0-mvp', {
+      rootDir: dir,
+      runGit,
+      logger: () => {},
+      invokeAgent: ({ attempt }) => {
+        const idxPath = path.join(dir, 'phases/0-mvp/index.json')
+        if (attempt === 1) {
+          fs.writeFileSync(idxPath, '{ invalid json', 'utf8')
+        } else {
+          const idx = JSON.parse(fs.readFileSync(idxPath, 'utf8'))
+          idx.steps[0].status = 'completed'
+          idx.steps[0].summary = 'Recovered cleanly'
+          fs.writeFileSync(idxPath, JSON.stringify(idx, null, 2), 'utf8')
+        }
+        return { exitCode: 0, stdout: '', stderr: '' }
+      },
+    })
+
+    const res = executor.run()
+    assert.equal(res.exitCode, 0)
+  })
+
+  it('leaves broken code uncommitted on max-retry failure and exits 2 immediately on blocked', () => {
+    const dirFail = makeTempWorkspace({
+      'AGENTS.md': '# Rules\n',
+      'phases/index.json': JSON.stringify({ phases: [{ dir: '0-mvp', status: 'pending' }] }),
+      'phases/0-mvp/index.json': JSON.stringify({
+        project: 'Demo',
+        phase: '0-mvp',
+        steps: [{ step: 0, name: 'fail-step', status: 'pending' }],
+      }),
+      'phases/0-mvp/step0.md': '# Step 0\n',
+    })
+
+    const { calls: failGitCalls, runGit: failRunGit } = createGitMock()
+    const failExec = new StepExecutor('0-mvp', {
+      rootDir: dirFail,
+      maxRetries: 2,
+      runGit: failRunGit,
+      logger: () => {},
+      invokeAgent: () => ({ exitCode: 1, stdout: '', stderr: 'timed out', timedOut: true }),
+    })
+
+    const failRes = failExec.run()
+    assert.equal(failRes.exitCode, 1)
+    assert.equal(failGitCalls.some((c) => c.startsWith('commit ')), false, 'Must NOT commit broken code on failure')
+
+    const dirBlocked = makeTempWorkspace({
+      'AGENTS.md': '# Rules\n',
+      'phases/index.json': JSON.stringify({ phases: [{ dir: '0-mvp', status: 'pending' }] }),
+      'phases/0-mvp/index.json': JSON.stringify({
+        project: 'Demo',
+        phase: '0-mvp',
+        steps: [{ step: 0, name: 'need-key', status: 'pending' }],
+      }),
+      'phases/0-mvp/step0.md': '# Step 0\n',
+    })
+
+    let blockedAttempts = 0
+    const { runGit: blockedRunGit } = createGitMock()
+    const blockedExec = new StepExecutor('0-mvp', {
+      rootDir: dirBlocked,
+      runGit: blockedRunGit,
+      logger: () => {},
+      invokeAgent: () => {
+        blockedAttempts++
+        const idxPath = path.join(dirBlocked, 'phases/0-mvp/index.json')
+        const idx = JSON.parse(fs.readFileSync(idxPath, 'utf8'))
+        idx.steps[0].status = 'blocked'
+        idx.steps[0].blocked_reason = 'Missing STRIPE_SECRET_KEY'
+        fs.writeFileSync(idxPath, JSON.stringify(idx, null, 2), 'utf8')
+        return { exitCode: 0, stdout: '', stderr: '' }
+      },
+    })
+
+    const blockedRes = blockedExec.run()
+    assert.equal(blockedRes.exitCode, 2)
+    assert.equal(blockedAttempts, 1)
+  })
+
+  it('supports --dry-run without invoking agent CLI or git', () => {
+    const dir = makeTempWorkspace({
+      'AGENTS.md': '# Rules\n',
+      'phases/0-mvp/index.json': JSON.stringify({
+        project: 'Demo',
+        phase: '0-mvp',
+        steps: [{ step: 0, name: 'setup', status: 'pending' }],
+      }),
+      'phases/0-mvp/step0.md': '# Step 0\n',
+    })
+
+    let invoked = false
+    const exec = new StepExecutor('0-mvp', {
+      rootDir: dir,
+      dryRun: true,
+      logger: () => {},
+      invokeAgent: () => {
+        invoked = true
+        return { exitCode: 0, stdout: '', stderr: '' }
+      },
+    })
+
+    const res = exec.run()
+    assert.equal(res.exitCode, 0)
+    assert.equal(res.status, 'dry-run')
+    assert.equal(invoked, false)
   })
 })
